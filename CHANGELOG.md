@@ -9,6 +9,8 @@ contain breaking changes during the pre-1.0 stabilization window.
 
 ## [Unreleased]
 
+## [0.0.13] — 2026-12-02
+
 ### Added
 
 - `Response::stream(content_type, stream)` sends a reply chunk by chunk as a
@@ -386,7 +388,8 @@ contain breaking changes during the pre-1.0 stabilization window.
   server, and the optional `openapi` / `telemetry` / `nats` / `k8s`
   feature gates.
 
-[Unreleased]: https://github.com/plonklabs/flatbed/compare/flatbed-v0.0.12...HEAD
+[Unreleased]: https://github.com/plonklabs/flatbed/compare/flatbed-v0.0.13...HEAD
+[0.0.13]: https://github.com/plonklabs/flatbed/compare/flatbed-v0.0.12...flatbed-v0.0.13
 [0.0.12]: https://github.com/plonklabs/flatbed/compare/flatbed-v0.0.11...flatbed-v0.0.12
 [0.0.11]: https://github.com/plonklabs/flatbed/compare/flatbed-v0.0.10...flatbed-v0.0.11
 [0.0.10]: https://github.com/plonklabs/flatbed/compare/flatbed-v0.0.9...flatbed-v0.0.10
