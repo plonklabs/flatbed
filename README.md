@@ -237,6 +237,89 @@ The [`raw-response`](examples/raw-response) example returns CSV and SVG from
 handlers; the [`static-assets`](examples/static-assets) example serves a bundled
 `dist/` alongside a JSON API.
 
+## Streamed replies
+
+`Response::stream(content_type, stream)` sends a reply chunk by chunk as a
+`Stream<Item = Result<Bytes, E>>` yields it, instead of buffering a whole body
+— server-sent events, or a provider's reply forwarded as it arrives:
+
+```rust
+#[route("/v1/responses", method = "POST", max_body = 25 * 1024 * 1024,
+        produces = "text/event-stream, application/json")]
+async fn responses(req: Request<Passthrough>) -> Result<Response<()>, FlatbedRouteError> {
+    let upstream = forward(req.body.0).await?; // e.g. a reqwest::Response
+    Ok(Response::stream("text/event-stream", upstream.bytes_stream()))
+}
+```
+
+- **Disconnects cancel the stream.** The response owns the stream. When the
+  client goes away, hyper drops the body and the stream with it, so whatever
+  the stream holds (an upstream connection, say) is closed then. There is no
+  cancellation token to check.
+- **A mid-stream error aborts the transfer.** The status and headers are
+  already sent, so an `Err` from the stream cannot become an error response:
+  the HTTP/1.1 connection closes without the final chunk and an HTTP/2 stream
+  is reset, so the client sees a truncated body, not a complete one. The
+  failure reaches the `ErrorReporter` as a `RouteFailure` with code
+  `STREAM_ERROR` and the status that was sent.
+- Every streamed reply logs `stream ended` once, with its request id, byte
+  count, duration and `outcome`: `completed`, `disconnected` or `failed`.
+- A HEAD on a streaming route answers without polling the stream and without
+  `content-length`. A `#[nats_route]` cannot stream: it answers `500`
+  `STREAM_NOT_SUPPORTED`.
+
+### Request bodies
+
+Buffered request bodies are limited to **16 MiB** by default
+(`FlatbedConfig::max_request_body(bytes)`); a route raises or lowers its own
+limit with `#[route(.., max_body = ..)]`, any constant expression. A body past
+the limit is answered `413` `PAYLOAD_TOO_LARGE` — before it is read when
+`content-length` declares it, as soon as a chunked body grows past it. An
+early `413` leaves the body unread and the HTTP/1.1 connection is closed, so a
+client still sending sees a reset; a client that sends
+`Expect: 100-continue` reads the `413` before sending a byte.
+
+`Request<Passthrough>` hands the route the body as sent, as
+`Passthrough(pub Bytes)`, undecoded and not copied — for a route that forwards
+it byte for byte. The content type still has to be JSON or FlatBuffers (`415`
+otherwise). `#[nats_route]` does not accept it.
+
+### `produces`
+
+A raw or streamed reply has no schema, so `/openapi.json` cannot infer its
+media type. `#[route(.., produces = "text/event-stream, application/json")]`
+lists the route's `200` media types, each with an opaque schema. The
+[TypeScript client](#typescript-client) skips (and names) any operation that
+produces something other than JSON or FlatBuffers.
+
+### Shutdown and deployment
+
+On `SIGTERM` the listener closes, so new connections are refused, and
+readiness drops in-process. Each open connection takes no new requests and
+finishes the ones it has: in-flight replies, streamed or buffered, are held
+for up to `FlatbedConfig::shutdown_timeout` (30 s by default), and whatever is
+still open past it is cut. With an `ErrorReporter` flush of up to 2 s on each
+side of the hold, the process exits at most **`shutdown_timeout` + 4 s** after
+the signal.
+
+The pod has to give it that long, and keep traffic flowing meanwhile:
+
+- `terminationGracePeriodSeconds` ≥ preStop sleep + `shutdown_timeout` + 4 s,
+  plus a margin.
+- The proxy sidecar must outlive the app — a native sidecar (an init
+  container with `restartPolicy: Always`) stops only after the app container
+  exits. A sidecar that stops first cuts the streams flatbed is holding.
+- A preStop sleep covers endpoint propagation: the pod leaves the
+  EndpointSlice on deletion, but proxies keep routing to it until they hear,
+  so the app should not stop listening before then.
+
+On a platform that fixes these values, set neither in the service. PlonkBox
+fixes them at a 20 s preStop, a 60 s grace period and a native Envoy sidecar,
+so the default budget fits (20 + 30 + 4 = 54 ≤ 60), as does any
+`shutdown_timeout` up to about 36 s.
+
+The [`sse`](examples/sse) example serves a server-sent-events stream.
+
 ## Paginated lists (optional)
 
 With the `pagination` feature, flatbed owns the page shape, the cursor, and
