@@ -10,6 +10,7 @@ and hit with `curl`. They are ordered from simplest to most featureful.
 | [`telemetry`](telemetry)             | The `telemetry` + `prometheus` features — `/healthz`, `/readyz`, `/metrics`, a custom counter, and a Prometheus scraper. |
 | [`context-worker`](context-worker)   | An application `AppContext` built in the boot closure plus a background `Worker`. |
 | [`raw-response`](raw-response)       | `Response::raw` — returning arbitrary media (CSV, SVG) from a handler instead of JSON/FlatBuffer. |
+| [`sse`](sse)                         | `Response::stream` — server-sent events sent chunk by chunk, cancelled when the client disconnects. |
 | [`static-assets`](static-assets)     | Serving a bundled single-page app and its JSON API from one origin — `static_route!` for `dist/`, `#[route]` for `/api/*`, no CORS. |
 | [`embedded-assets`](embedded-assets) | The same app compiled into the binary — `static_route!(embed = ...)`, so the binary is the whole deployable and the image ships no `dist/`. |
 | [`sentry`](sentry)                   | The `sentry` feature — 5xx answers and panics reported to Sentry, GlitchTip, or a local Bugsink (in the compose file). |
@@ -51,7 +52,8 @@ Each example is its own **standalone Cargo package** (note the empty
 It depends on the framework by path (`../../crates/flatbed`), which is why every
 `docker-compose.yml` sets the build `context` to the repo root.
 
-A few constraints worth knowing, shared by all examples:
+A few constraints worth knowing, shared by every example with a schema (all
+but `sse`):
 
 - **The `openapi` feature is always enabled**, even where a spec isn't served.
   flatbed's codegen unconditionally emits utoipa's `ToSchema` derive, which only

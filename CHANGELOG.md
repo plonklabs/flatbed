@@ -18,7 +18,8 @@ contain breaking changes during the pre-1.0 stabilization window.
   `content-length`. A `#[nats_route]` handler returning one is answered with
   a 500 `STREAM_NOT_SUPPORTED` reply, reported once, and the stream is
   dropped unpolled. New types: `ReplyBody`, `FlatbedBody`, `BoxError`;
-  `flatbed::bytes` is re-exported.
+  `flatbed::bytes` is re-exported. `examples/sse` serves server-sent events
+  with it.
 - A streamed reply logs `stream ended` exactly once, with its route, path,
   request id, status, byte count, duration and `outcome`: `completed` when
   the stream ends, `disconnected` when the body is dropped first (the client
@@ -61,17 +62,23 @@ contain breaking changes during the pre-1.0 stabilization window.
 
 ### Changed
 
-- BREAKING: request bodies are limited to 16 MiB by default
+- **BREAKING:** request bodies are limited to 16 MiB by default
   (`DEFAULT_MAX_REQUEST_BODY`), where they were read whole with no limit.
-- BREAKING: `FlatbedService`'s `Response` is `http::Response<FlatbedBody>`
+- **BREAKING:** `FlatbedService`'s `Response` is `http::Response<FlatbedBody>`
   (a boxed `UnsyncBoxBody<Bytes, BoxError>`), was `Response<Full<Bytes>>`.
-- BREAKING: `ResponseParts.body` is a `ReplyBody` (`Full(Vec<u8>)` or
+- **BREAKING:** `ResponseParts.body` is a `ReplyBody` (`Full(Vec<u8>)` or
   `Stream(FlatbedBody)`), was `Vec<u8>`. `ResponseParts::ok` and
   `with_status` take `impl Into<ReplyBody>`, so a `Vec<u8>` still works.
-- BREAKING: `Response::take_raw` is `take_body` and yields a `ReplyBody`.
-- BREAKING: `AsyncHandlerFn` and `hyper::HandlerFn` take the request body as
-  `Bytes`, was `Vec<u8>`; the body reaches the handler without a copy after
-  it is read.
+- **BREAKING:** `Response::take_raw` is `take_body` and yields a `ReplyBody`.
+- **BREAKING:** `AsyncHandlerFn` and `hyper::HandlerFn` take the request
+  body as `Bytes`, was `Vec<u8>`; the body reaches the handler without a copy
+  after it is read.
+- **BREAKING:** `FlatbedConfig` gains public `max_request_body` and
+  `shutdown_timeout` fields, `RouteInfo` gains `max_body` and
+  `OpenApiRouteInfo` gains `produces`, so struct literals that named every
+  field no longer compile. Builders and `#[route]` are unaffected.
+- **BREAKING:** `AutoServer::shutdown_timeout(secs)` is gone; the budget is
+  `FlatbedConfig::shutdown_timeout`.
 - Graceful shutdown holds in-flight replies, streamed or buffered, up to
   `shutdown_timeout` instead of cutting every connection at `SIGTERM`. On
   the signal (or a worker's terminal failure) the listener closes, so new
@@ -83,8 +90,6 @@ contain breaking changes during the pre-1.0 stabilization window.
   done rather than after a fixed sleep, and the `ErrorReporter` is flushed
   again after it, so a stream that fails during the hold is reported. The
   process exits at most `shutdown_timeout` plus 4 s after the signal.
-- BREAKING: `AutoServer::shutdown_timeout(secs)` is gone; the budget is
-  `FlatbedConfig::shutdown_timeout`.
 
 ## [0.0.12] — 2026-11-07
 
