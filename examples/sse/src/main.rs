@@ -14,7 +14,6 @@ use futures::stream::{self, Stream};
 const TICKS: u32 = 10;
 const GAP: Duration = Duration::from_secs(1);
 
-/// A stream of `tick` events; the request carries no body to decode.
 #[route(
     "/events",
     method = "GET",
